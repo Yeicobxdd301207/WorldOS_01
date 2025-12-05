@@ -1,0 +1,60 @@
+name: Build WorldOS ISO
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Create ISO structure
+      run: |
+        mkdir -p iso/boot iso/apps/games iso/installers
+
+        # Instalador Linux
+        echo '#!/bin/bash
+DEST=${1:-/opt/worldos}
+sudo mkdir -p "$DEST"
+sudo cp -r apps "$DEST/"
+sudo cp -r boot "$DEST/"
+sudo cp -r installers "$DEST/"
+echo "Instalación completada en $DEST"
+echo "Para ejecutar WorldOS, abre el navegador y carga $DEST/apps/browser.html"' > iso/installers/install_linux.sh
+        chmod +x iso/installers/install_linux.sh
+
+        # Nota: install_windows.exe lo subes después desde tu PC a iso/installers/
+
+        # Apps
+        echo '<h1>WorldOS Browser</h1><p>Demo navegador</p>' > iso/apps/browser.html
+        echo '<h1>Calculadora</h1><input type="text" id="display"><br><button onclick="append(1)">1</button><button onclick="append(2)">2</button><button onclick="append(`+`)">+</button><button onclick="calc()">=</button><script>function append(v){document.getElementById("display").value+=v}function calc(){try{document.getElementById("display").value=eval(document.getElementById("display").value)}catch(e){alert("Error")}}</script>' > iso/apps/calculator.html
+        echo '<h1>Calendario y Hora</h1><p id="clock"></p><script>setInterval(()=>{document.getElementById("clock").innerText=new Date().toLocaleString()},1000)</script>' > iso/apps/calendar.html
+
+        # Juegos básicos
+        echo '<h1>Tic Tac Toe</h1><table border="1"><tr><td onclick="mark(this)"></td><td onclick="mark(this)"></td><td onclick="mark(this)"></td></tr><tr><td onclick="mark(this)"></td><td onclick="mark(this)"></td><td onclick="mark(this)"></td></tr><tr><td onclick="mark(this)"></td><td onclick="mark(this)"></td><td onclick="mark(this)"></td></tr></table><script>let turn="X";function mark(c){if(c.innerText===""){c.innerText=turn;turn=turn==="X"?"O":"X";}}</script>' > iso/apps/games/tictactoe.html
+        echo '<h1>Pong</h1><canvas id="pong" width="400" height="300" style="background:black;"></canvas><script>const c=document.getElementById("pong").getContext("2d");let x=200,y=150,dx=2,dy=2,p=150;document.addEventListener("mousemove",e=>p=e.clientY-150);function draw(){c.clearRect(0,0,400,300);c.fillRect(10,p,10,60);c.beginPath();c.arc(x,y,10,0,Math.PI*2);c.fill();x+=dx;y+=dy;if(y<10||y>290)dy=-dy;if(x<30&&y>p&&y<p+60)dx=-dx;requestAnimationFrame(draw);}draw();</script>' > iso/apps/games/pong.html
+        echo '<h1>Snake</h1><canvas id="snake" width="300" height="300" style="background:#eee;"></canvas><script>const canvas=document.getElementById("snake");const ctx=canvas.getContext("2d");let size=10,snake=[{x:150,y:150}],dx=10,dy=0,food={x:50,y:50};document.addEventListener("keydown",e=>{if(e.key==="ArrowUp"){dx=0;dy=-10}if(e.key==="ArrowDown"){dx=0;dy=10}if(e.key==="ArrowLeft"){dx=-10;dy=0}if(e.key==="ArrowRight"){dx=10;dy=0}});function loop(){ctx.clearRect(0,0,300,300);snake.forEach(s=>ctx.fillRect(s.x,s.y,size,size));ctx.fillStyle="red";ctx.fillRect(food.x,food.y,size,size);let head={x:snake[0].x+dx,y:snake[0].y+dy};snake.unshift(head);if(head.x===food.x&&head.y===food.y){food={x:Math.floor(Math.random()*30)*10,y:Math.floor(Math.random()*30)*10}}else{snake.pop()}requestAnimationFrame(loop);}loop();</script>' > iso/apps/games/snake.html
+
+        echo 'Bienvenido a WorldOS' > iso/readme.txt
+
+    - name: Generate ISO
+      run: |
+        sudo apt install -y xorriso
+        xorriso -as mkisofs -o WorldOS.iso iso
+
+    - name: Create ZIP
+      run: |
+        zip WorldOS.zip WorldOS.iso
+
+    - name: Upload artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: worldos-image
+        path: |
+          WorldOS.iso
+          WorldOS.zip
